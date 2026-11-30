@@ -15,7 +15,7 @@ if not exist ".venv\Scripts\python.exe" (
     if errorlevel 1 goto :error
 )
 
-".venv\Scripts\python.exe" -c "import streamlit, pandas, sqlglot, plotly" >nul 2>nul
+".venv\Scripts\python.exe" -c "import streamlit, pandas, sqlglot, plotly, google.genai, dotenv" >nul 2>nul
 if errorlevel 1 (
     echo Installing project dependencies. This may take a few minutes on first run...
     ".venv\Scripts\python.exe" -m pip install -r requirements.txt

@@ -1,19 +1,36 @@
-# ScholarIQ — Offline Student Performance Analytics
+# ScholarIQ — AI-Assisted Student Performance Analytics
 
-ScholarIQ is a local Streamlit app for asking supported questions about synthetic student academic data. It runs without API keys, remote AI services, or an internet connection after its Python dependencies are installed.
+ScholarIQ is a Streamlit app for exploring synthetic student academic data. With a Gemini API key configured, it uses Google's Gemini Interactions API to interpret natural-language questions and generate SQL. Without a key or when Gemini is unavailable, built-in offline question patterns remain available.
 
 ## Features
 
-- Rule-based natural-language question patterns for student data
+- Gemini-generated SQL using the Interactions API and `gemini-3.8-flash` by default
+- Offline rule-based question patterns as a no-key fallback
 - Local SQLite database with 50 reproducible synthetic records
 - SQLGlot validation and read-only SQLite execution
 - Dashboard metrics and interactive Plotly charts
 - Query history, SQL inspection, CSV export, and safe database reset
-- Fully offline question processing; no API key, external model, or remote service required
 
-## Offline question patterns
+## Gemini setup
 
-Examples the built-in query rules understand:
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Copy `.env.example` to `.env`.
+3. Set the key and model in `.env`:
+
+   ```dotenv
+   GEMINI_API_KEY=your_google_ai_studio_api_key
+   GEMINI_MODEL=gemini-3.8-flash
+   ```
+
+4. Start the app using the instructions below.
+
+The `.env` file is ignored by Git. Never publish or share your API key. Gemini receives the question and database schema to generate SQL; the student records themselves are not sent to the API. API-backed questions require internet access and are processed by Google. Set `GEMINI_API_KEY` to an empty value to use offline rules only.
+
+## Example questions
+
+With Gemini enabled, users can ask questions in natural language about the fields in the student table. Answers are limited to data represented by the schema; this is not a general-purpose chatbot.
+
+The offline fallback recognises patterns such as:
 
 - Show/list all students
 - How many students are there? How many got grade A?
@@ -29,7 +46,7 @@ Examples the built-in query rules understand:
 - Show students with high attendance but low scores
 - What is the relationship between attendance and scores?
 
-This is a fixed, local rule-based interface, not a general-purpose language model. If a question does not match a supported pattern, rephrase it using one of these examples or categories.
+If no API key is configured, a question must match one of these built-in patterns.
 
 ## Project architecture
 
@@ -39,12 +56,14 @@ config.py               Local database configuration
 database/               SQLite initialization and connection helpers
 nlq/
   analytics.py          Read-only dashboard metrics
+  config.py             Gemini and database settings
   database.py           Schema and synthetic data generation
   fallback.py           Offline question-to-SQL patterns
-  query_service.py      Validation and read-only query execution
+  gemini.py             Gemini Interactions API SQL generation
+  query_service.py      Query orchestration, validation, and execution
   sql_safety.py         SQLGlot security validation
 utils/                  Small compatibility imports
-tests/                  Database, fallback, and SQL safety tests
+tests/                  Database, query, fallback, and SQL safety tests
 ```
 
 ## Database schema
@@ -68,15 +87,16 @@ In PowerShell:
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 python -m database.init_db
 streamlit run app.py
 ```
 
-Or run `.\run.bat` from PowerShell, or `cmd.exe /c run.bat` from Git Bash. The batch launcher creates the virtual environment if needed, installs missing dependencies, initializes SQLite, and starts Streamlit.
+Add your API key to `.env` before launching if you want Gemini question generation. The guarded copy command preserves an existing `.env`; edit it rather than replacing it. Or run `.\run.bat` from PowerShell, or `cmd.exe /c run.bat` from Git Bash. The batch launcher creates the virtual environment if needed, installs missing dependencies, initializes SQLite, and starts Streamlit.
 
-## Query safety
+## Query safety and privacy
 
-Offline rules produce fixed query templates with numeric thresholds parsed from the question. SQLGlot permits one read-only SELECT against only `student_performance` and its approved columns. Execution uses a read-only SQLite connection, an authorizer, and a 500-row cap.
+Gemini receives only the natural-language question and the table schema, not student rows. Its response is treated as untrusted input: SQLGlot permits one read-only `SELECT` against `student_performance` and approved columns. Execution uses a read-only SQLite connection, an authorizer, and a 500-row cap. If generated SQL fails validation and a matching offline pattern exists, the app uses that pattern and displays a warning.
 
 ## Tests
 

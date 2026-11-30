@@ -8,6 +8,7 @@ import streamlit as st
 
 from config import get_database_path
 from nlq.analytics import get_dashboard_metrics, load_dashboard_frame
+from nlq.config import get_gemini_settings
 from nlq.database import initialize_database
 from nlq.query_service import QueryService
 
@@ -139,7 +140,12 @@ st.markdown(
 
 db_path = get_database_path()
 initialize_database(db_path)
-service = QueryService(db_path)
+gemini_api_key, gemini_model = get_gemini_settings()
+service = QueryService(
+    db_path,
+    gemini_api_key=gemini_api_key,
+    gemini_model=gemini_model,
+)
 
 if "query_history" not in st.session_state:
     st.session_state.query_history = []
@@ -159,7 +165,10 @@ with st.sidebar:
     st.markdown('<div class="theme-toggle-label">APPEARANCE</div>', unsafe_allow_html=True)
     dark_mode = st.toggle("Dark mode", value=st.session_state.get("dark_mode", False), key="dark_mode")
     st.markdown('<div style="height:.5rem"></div>', unsafe_allow_html=True)
-    st.info("Offline mode · no API key required")
+    if gemini_api_key:
+        st.info(f"Gemini API mode · {gemini_model}")
+    else:
+        st.info("Offline mode · add GEMINI_API_KEY to enable Gemini")
 
 if st.session_state.get("dark_mode", False):
     st.markdown(
@@ -327,9 +336,12 @@ elif page == "Ask the database":
             status = "Success"
             result = None
             try:
-                with st.spinner("Matching your question and checking query safety..."):
+                with st.spinner("Generating a query and checking safety..."):
                     result = service.run(question)
-                st.success("Query complete · Offline")
+                if result.warning:
+                    st.warning(result.warning)
+                mode_label = "Gemini" if result.source == "gemini" else "Offline"
+                st.success(f"Query complete · {mode_label}")
 
                 result_frame = pd.DataFrame(result.rows, columns=result.columns)
                 metric_col, download_col = st.columns([1, 4])
@@ -402,16 +414,19 @@ elif page == "Database":
 else:
     st.markdown('<div class="panel"><div class="panel-title">About ScholarIQ</div>', unsafe_allow_html=True)
     st.write(
-        "ScholarIQ turns plain-English questions into secure SQLite queries for student "
-        "performance analysis. Query understanding runs entirely on this computer using "
-        "built-in rule patterns; no API key or internet connection is needed."
+        "ScholarIQ turns plain-English questions into validated, read-only SQLite queries "
+        "for student performance analysis. With GEMINI_API_KEY configured, Gemini interprets "
+        "questions using the database schema. Without a key, built-in offline patterns remain available."
     )
     st.markdown("""
 ### How it works
-1. The offline rule-based query generator recognizes supported question patterns.
-2. SQLGlot validates a single read-only statement.
+1. Gemini generates SQL from the question and schema, or offline rules handle a supported pattern.
+2. SQLGlot validates a single read-only statement before it can run.
 3. SQLite executes in read-only mode with a row limit.
 4. Results appear as a table and are available as CSV.
+
+Gemini receives the question and table schema, not the database records. API requests
+require an internet connection and are sent to Google for processing.
 
 ### Supported question types
 - Student totals, individual records, and grade counts
